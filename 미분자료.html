@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>2차 함수 회귀로 알아보는 포물선 운동 분석</title>
+    <style>
+        body { 
+            font-family: 'Malgun Gothic', sans-serif; 
+            background-color: #f4f7f6; 
+            margin: 0; 
+            padding: 20px; 
+            color: #333;
+        }
+        .container { 
+            max-width: 1200px; 
+            margin: 0 auto; 
+            background: white; 
+            padding: 30px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+            text-align: center; 
+        }
+        .math-section {
+            background: #fff3e0;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 1.1em;
+            border-left: 5px solid #ff9800;
+        }
+        .charts-wrapper { 
+            display: flex; 
+            flex-wrap: wrap; 
+            justify-content: center; 
+            gap: 20px; 
+        }
+        .chart-box { 
+            background: #fff; 
+            border: 1px solid #ddd; 
+            border-radius: 8px; 
+            padding: 15px; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        h3 { margin-top: 0; color: #2c3e50; }
+        canvas { 
+            background-color: #fafafa; 
+            border: 1px solid #eee; 
+            border-radius: 4px;
+        }
+        .control-section { 
+            background: #eeeeee; 
+            padding: 25px; 
+            border-radius: 8px; 
+            margin-top: 30px; 
+        }
+        input[type=range] { 
+            width: 50%; 
+            margin: 10px 0; 
+            cursor: pointer; 
+        }
+        .value { 
+            font-weight: bold; 
+            color: #d35400; 
+            font-size: 1.2em;
+            display: inline-block;
+            width: 60px;
+        }
+        .mode-select {
+            margin-bottom: 20px;
+        }
+        .mode-select button {
+            padding: 10px 20px;
+            font-size: 1.1em;
+            margin: 0 10px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background-color: #ddd;
+        }
+        .mode-select button.active {
+            background-color: #2980b9;
+            color: white;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>대각선으로 던진 공의 운동 분석 (2차 함수 회귀)</h2>
+        
+        <div class="math-section">
+            <strong>1. 위치 예측 모델:</strong> 위치를 2차 함수 $x(t) = at^2 + bt + c$ 로 가정합니다.<br>
+            <strong>2. 속도(1차 미분):</strong> $v(t) = 2at + b$<br>
+            <strong>3. 가속도(2차 미분):</strong> $acc(t) = 2a$ <br><br>
+            <em>*데이터의 점들을 가장 잘 지나는 2차 함수 곡선을 찾아보세요! 수평과 수직 운동의 'a(2차항)' 값은 어떻게 다를까요?</em>
+        </div>
+
+        <div class="mode-select">
+            <button id="btnHoriz" class="active" onclick="setMode('horizontal')">수평 방향 (좌우) 데이터</button>
+            <button id="btnVert" onclick="setMode('vertical')">수직 방향 (상하) 데이터</button>
+        </div>
+        
+        <div class="charts-wrapper">
+            <div class="chart-box">
+                <h3>1. 위치-시간 (Pos-t)</h3>
+                <canvas id="canvasPos" width="320" height="300"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>2. 속도-시간 (Vel-t)</h3>
+                <canvas id="canvasVel" width="320" height="300"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>3. 가속도-시간 (Acc-t)</h3>
+                <canvas id="canvasAcc" width="320" height="300"></canvas>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <label style="font-size: 1.2em;">
+                <strong>2차항 계수 (a): </strong> <span id="valA" class="value">0.0</span>
+            </label><br>
+            <input type="range" id="sliderA" min="-10" max="5" step="0.1" value="0.0"><br>
+            
+            <label style="font-size: 1.2em;">
+                <strong>1차항 계수 (b): </strong> <span id="valB" class="value">5.0</span>
+            </label><br>
+            <input type="range" id="sliderB" min="-15" max="15" step="0.1" value="5.0"><br>
+
+            <label style="font-size: 1.2em;">
+                <strong>상수항 (c): </strong> <span id="valC" class="value">0.0</span>
+            </label><br>
+            <input type="range" id="sliderC" min="-2" max="5" step="0.1" value="0.0">
+        </div>
+    </div>
+
+    <script>
+        // 시간 데이터 공통
+        const T_data = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+        
+        // 수평 데이터 (등속도: a=0, b=5.0, c=0.1)
+        const X_data_horiz = [0.1, 1.2, 1.9, 3.1, 3.8, 5.2];
+        
+        // 수직 데이터 (등가속도: a=-4.9, b=10, c=0.5)
+        const X_data_vert = [0.5, 2.3, 3.7, 4.7, 5.3, 5.5];
+
+        let currentData = X_data_horiz;
+        let currentMode = 'horizontal';
+
+        const canvasPos = document.getElementById('canvasPos');
+        const canvasVel = document.getElementById('canvasVel');
+        const canvasAcc = document.getElementById('canvasAcc');
+        
+        const sliderA = document.getElementById('sliderA');
+        const sliderB = document.getElementById('sliderB');
+        const sliderC = document.getElementById('sliderC');
+        const valA = document.getElementById('valA');
+        const valB = document.getElementById('valB');
+        const valC = document.getElementById('valC');
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('btnHoriz').classList.remove('active');
+            document.getElementById('btnVert').classList.remove('active');
+            
+            if(mode === 'horizontal') {
+                currentData = X_data_horiz;
+                document.getElementById('btnHoriz').classList.add('active');
+                sliderA.value = 0; sliderB.value = 5.0; sliderC.value = 0.0;
+            } else {
+                currentData = X_data_vert;
+                document.getElementById('btnVert').classList.add('active');
+                sliderA.value = -4.9; sliderB.value = 10.0; sliderC.value = 0.5;
+            }
+            updateAll();
+        }
+
+        function mapX(x, xMin, xMax, w) { return 45 + ((x - xMin) / (xMax - xMin)) * (w - 65); }
+        function mapY(y, yMin, yMax, h) { return h - 35 - ((y - yMin) / (yMax - yMin)) * (h - 55); }
+
+        function drawAxes(ctx, w, h, xMax, yMin, yMax, yLabel) {
+            ctx.clearRect(0, 0, w, h);
+            ctx.strokeStyle = '#ccc';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            
+            ctx.moveTo(45, 20); ctx.lineTo(45, h - 35);
+            let yZero = yMin <= 0 && yMax >= 0 ? mapY(0, yMin, yMax, h) : mapY(yMin, yMin, yMax, h);
+            ctx.moveTo(45, yZero); ctx.lineTo(w - 20, yZero);
+            ctx.stroke();
+
+            ctx.fillStyle = '#666';
+            ctx.font = '12px "Malgun Gothic"';
+            ctx.fillText(yLabel, 5, 15);
+            ctx.fillText('시간(s)', w - 45, yZero + 15);
+            ctx.fillText(yMax, 15, 25);
+            ctx.fillText(yMin, 15, h - 40);
+            if(yMin < 0 && yMax > 0) ctx.fillText("0", 30, yZero + 4);
+        }
+
+        function updateAll() {
+            let a = parseFloat(sliderA.value);
+            let b = parseFloat(sliderB.value);
+            let c = parseFloat(sliderC.value);
+            
+            valA.innerText = a.toFixed(1);
+            valB.innerText = b.toFixed(1);
+            valC.innerText = c.toFixed(1);
+
+            let w = canvasPos.width, h = canvasPos.height;
+
+            // 1. 위치 그래프 (at^2 + bt + c)
+            let ctxP = canvasPos.getContext('2d');
+            drawAxes(ctxP, w, h, 1.2, -1, 8, '위치(m)');
+            
+            ctxP.fillStyle = '#3498db';
+            for(let i=0; i<T_data.length; i++) {
+                ctxP.beginPath();
+                ctxP.arc(mapX(T_data[i], 0, 1.2, w), mapY(currentData[i], -1, 8, h), 5, 0, Math.PI*2);
+                ctxP.fill();
+            }
+            
+            ctxP.strokeStyle = '#e74c3c';
+            ctxP.lineWidth = 3;
+            ctxP.beginPath();
+            for(let t=0; t<=1.2; t+=0.05) {
+                let y = a*t*t + b*t + c;
+                let px = mapX(t, 0, 1.2, w);
+                let py = mapY(y, -1, 8, h);
+                if(t===0) ctxP.moveTo(px, py);
+                else ctxP.lineTo(px, py);
+            }
+            ctxP.stroke();
+
+            // 2. 속도 그래프 (2at + b)
+            let ctxV = canvasVel.getContext('2d');
+            drawAxes(ctxV, w, h, 1.2, -10, 15, '속도(m/s)');
+            ctxV.strokeStyle = '#27ae60';
+            ctxV.lineWidth = 3;
+            ctxV.beginPath();
+            ctxV.moveTo(mapX(0, 0, 1.2, w), mapY(b, -10, 15, h));
+            ctxV.lineTo(mapX(1.2, 0, 1.2, w), mapY(2*a*1.2 + b, -10, 15, h));
+            ctxV.stroke();
+
+            // 3. 가속도 그래프 (2a)
+            let ctxA = canvasAcc.getContext('2d');
+            drawAxes(ctxA, w, h, 1.2, -25, 10, '가속도(m/s²)');
+            ctxA.strokeStyle = '#8e44ad';
+            ctxA.lineWidth = 3;
+            ctxA.beginPath();
+            ctxA.moveTo(mapX(0, 0, 1.2, w), mapY(2*a, -25, 10, h));
+            ctxA.lineTo(mapX(1.2, 0, 1.2, w), mapY(2*a, -25, 10, h));
+            ctxA.stroke();
+        }
+
+        sliderA.addEventListener('input', updateAll);
+        sliderB.addEventListener('input', updateAll);
+        sliderC.addEventListener('input', updateAll);
+        
+        updateAll();
+    </script>
+</body>
+</html>
